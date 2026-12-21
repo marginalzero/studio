@@ -1,8 +1,11 @@
 [package]
-name = "studio-desktop"
+name = "krustdb-studio"
 version = "0.1.0"
 edition = "2024"
 publish = false
+
+[lib]
+name = "studio_desktop"
 
 [[bin]]
 name = "krustdb-studio"

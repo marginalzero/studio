@@ -48,8 +48,35 @@ fn local_error(_: rusqlite::Error) -> String {
 }
 impl Store {
     pub fn open(path: &Path, vault: Arc<dyn Vault>) -> Result<Self, String> {
-        let db = Connection::open(path).map_err(local_error)?;
-        db.execute_batch("CREATE TABLE IF NOT EXISTS scripts(name TEXT PRIMARY KEY, source TEXT NOT NULL); CREATE TABLE IF NOT EXISTS history(source TEXT NOT NULL); CREATE TABLE IF NOT EXISTS profiles(id TEXT PRIMARY KEY, profile TEXT NOT NULL, vault TEXT)").map_err(local_error)?;
+        let mut db = Connection::open(path).map_err(local_error)?;
+        let version: i32 = db
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .map_err(local_error)?;
+        if version > 1 {
+            return Err(
+                "Settings require a newer Studio. Reopen with that version or restore a backup."
+                    .into(),
+            );
+        }
+        if version == 0 {
+            let tx = db.transaction().map_err(local_error)?;
+            tx.execute_batch(
+                "CREATE TABLE IF NOT EXISTS scripts(name TEXT PRIMARY KEY, source TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS history(source TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS profiles(id TEXT PRIMARY KEY, profile TEXT NOT NULL, vault TEXT);
+        CREATE INDEX IF NOT EXISTS profile_names ON profiles(profile);
+        PRAGMA user_version=1;",
+            )
+            .map_err(local_error)?;
+            for sql in [
+                "SELECT name,source FROM scripts",
+                "SELECT source FROM history",
+                "SELECT id,profile,vault FROM profiles",
+            ] {
+                tx.prepare(sql).map_err(|_|"Cannot upgrade settings. Reopen with the previous version or restore a backup.")?;
+            }
+            tx.commit().map_err(local_error)?;
+        }
         Ok(Self {
             db: Mutex::new(db),
             vault,
