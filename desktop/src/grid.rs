@@ -9,6 +9,10 @@ pub struct Preview {
     pub columns: Vec<String>,
     pub offset: u64,
     pub limit: usize,
+    #[serde(default)]
+    pub filters: Vec<crate::Predicate>,
+    #[serde(default)]
+    pub sort: Option<crate::Sort>,
 }
 #[derive(Clone, Debug, Serialize)]
 pub struct Cell {
@@ -162,8 +166,33 @@ impl Preview {
                 return Err("Duplicate projection".into());
             }
         }
+        if self.filters.len() > 32 {
+            return Err("Too many filters".into());
+        }
+        let order = if let Some(sort) = &self.sort {
+            if !self.columns.contains(&sort.column) {
+                return Err("Include the sort column in the projection".into());
+            }
+            format!(
+                ";{}{}",
+                if sort.descending { ">" } else { "<" },
+                sort.column
+            )
+        } else {
+            String::new()
+        };
+        let conditions = self
+            .filters
+            .iter()
+            .map(crate::Predicate::expression)
+            .collect::<Result<Vec<_>, _>>()?;
+        let clause = if conditions.is_empty() {
+            String::new()
+        } else {
+            format!(" where {}", conditions.join(","))
+        };
         Ok(format!(
-            "select[{} {}] {} from {}",
+            "select[{} {}{order}] {} from {}{clause}",
             self.offset,
             self.limit + 1,
             self.columns.join(","),

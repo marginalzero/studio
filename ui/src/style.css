@@ -53,3 +53,7 @@ summary{cursor:pointer;color:var(--accent);font-weight:550;padding:6px}
 .options label{padding:3px}
 .pager small{margin-right:auto}
 .pane pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.filters input,.filters select{margin:0;width:auto;max-width:15em}
+.filters input{flex:1;min-width:80px}
+.pane .actions button{flex:none}
+th button{border:none;background:none;padding:0}
