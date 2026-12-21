@@ -70,3 +70,4 @@ dialog::backdrop{background:#10252e66}
 .syntax .time{color:light-dark(#a82e65,#ff95bb)}.syntax .lambda{color:light-dark(#732bb2,#d8aaff)}
 .values{display:flex;flex-wrap:wrap;gap:12px;font-size:18px}
 .notice button{margin-right:5px;padding:4px 10px}
+.plot{color:var(--accent);border:1px solid var(--line);border-radius:8px;margin:12px 0;padding:14px}.plot svg{width:100%;max-height:300px}.plot text{fill:var(--muted);font:11px ui-monospace,monospace}
