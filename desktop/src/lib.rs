@@ -197,3 +197,5 @@ impl Studio {
 }
 mod catalog;
 pub use catalog::*;
+mod inspect;
+pub use inspect::*;
