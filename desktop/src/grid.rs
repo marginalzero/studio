@@ -14,20 +14,20 @@ pub struct Preview {
     #[serde(default)]
     pub sort: Option<crate::Sort>,
 }
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Cell {
     pub text: String,
     pub raw: String,
-    pub state: &'static str,
+    pub state: String,
 }
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Series {
     pub name: String,
     pub tag: i8,
     pub attribute: u8,
     pub cells: Vec<Cell>,
 }
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Page {
     pub columns: Vec<Series>,
     pub more: bool,
@@ -123,7 +123,11 @@ fn cell(tag: i8, b: &[u8]) -> Cell {
         ),
         _ => (format!("Nested · {} bytes", b.len()), "nested"),
     };
-    Cell { text, raw, state }
+    Cell {
+        text,
+        raw,
+        state: state.into(),
+    }
 }
 pub(crate) fn cells(v: &Value, n: usize) -> Result<Vec<Cell>, String> {
     let tag = v.tag().abs();

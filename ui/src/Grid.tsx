@@ -1,3 +1,4 @@
+import {Export} from "./Export"
 import {useEffect,useRef,useState} from "react"
 import {call} from "./api"
 import type {Column} from "./Explorer"
@@ -109,6 +110,7 @@ export function Grid({id,name,columns,openQ}:{openQ:(text:string)=>void;id:strin
  <button disabled={!offset} onClick={()=>move(offset-limit)}>Previous</button>
  <button disabled={!page.more} onClick={()=>move(offset+limit)}>Next</button></div>
  <button onClick={()=>openQ(page.query)}>Open q</button>
+ <Export page={page} keys={columns.filter(c=>c.key&&chosen.includes(c.name)).map(c=>c.name)}/>
  <details><summary>Generated q</summary><pre>{page.query}</pre></details>
  </>}
  </>
