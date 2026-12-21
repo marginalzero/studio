@@ -1,7 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 use std::{sync::Arc, time::Duration};
 use studio_desktop::{Profile, Studio, Target};
-use tauri::State;
+use studio_desktop::{Saved, Store, SystemVault};
+use tauri::{Manager, State};
 type Host<'a> = State<'a, Arc<Studio>>;
 async fn work<T: Send + 'static>(
     host: Host<'_>,
@@ -12,13 +13,73 @@ async fn work<T: Send + 'static>(
         .await
         .map_err(|_| "Operation interrupted".to_string())?
 }
+type Settings<'a> = State<'a, Arc<Store>>;
 #[tauri::command]
-async fn connect(host: Host<'_>, profile: Profile) -> Result<Target, String> {
-    work(host, move |s| s.connect(profile)).await
+fn profiles(db: Settings) -> Result<Vec<Saved>, String> {
+    db.list()
 }
 #[tauri::command]
-async fn test_connection(host: Host<'_>, profile: Profile) -> Result<u8, String> {
-    work(host, move |s| s.test_connection(profile)).await
+async fn save_profile(
+    db: Settings<'_>,
+    id: Option<String>,
+    profile: Profile,
+    secret: Option<String>,
+) -> Result<Saved, String> {
+    let store = db.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        store.save(id.as_deref(), profile, secret.as_deref())
+    })
+    .await
+    .map_err(|_| "Save interrupted".to_string())?
+}
+#[tauri::command]
+async fn delete_profile(db: Settings<'_>, id: String) -> Result<(), String> {
+    let store = db.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || store.delete(&id))
+        .await
+        .map_err(|_| "Delete interrupted".to_string())?
+}
+fn identity(
+    db: &Store,
+    profile: &Profile,
+    saved: Option<String>,
+    secret: Option<String>,
+) -> Result<String, String> {
+    if let Some(id) = saved {
+        db.credential(&id, profile)
+    } else {
+        Ok(secret.unwrap_or_default())
+    }
+}
+#[tauri::command]
+async fn connect(
+    host: Host<'_>,
+    db: Settings<'_>,
+    profile: Profile,
+    saved: Option<String>,
+    secret: Option<String>,
+) -> Result<Target, String> {
+    let store = db.inner().clone();
+    work(host, move |s| {
+        let auth = identity(&store, &profile, saved, secret)?;
+        s.connect_with(profile, &auth)
+    })
+    .await
+}
+#[tauri::command]
+async fn test_connection(
+    host: Host<'_>,
+    db: Settings<'_>,
+    profile: Profile,
+    saved: Option<String>,
+    secret: Option<String>,
+) -> Result<u8, String> {
+    let store = db.inner().clone();
+    work(host, move |s| {
+        let auth = identity(&store, &profile, saved, secret)?;
+        s.test_with(profile, &auth)
+    })
+    .await
 }
 #[tauri::command]
 fn disconnect(host: Host, id: String) {
@@ -26,10 +87,21 @@ fn disconnect(host: Host, id: String) {
 }
 fn main() {
     tauri::Builder::default()
+        .setup(|app| {
+            let dir = app.path().app_data_dir()?;
+            std::fs::create_dir_all(&dir)?;
+            let db = Store::open(&dir.join("studio.sqlite"), Arc::new(SystemVault))
+                .map_err(std::io::Error::other)?;
+            app.manage(Arc::new(db));
+            Ok(())
+        })
         .manage(Arc::new(Studio::new(Duration::from_secs(8))))
         .invoke_handler(tauri::generate_handler![
             connect,
             test_connection,
+            profiles,
+            save_profile,
+            delete_profile,
             disconnect
         ])
         .run(tauri::generate_context!())

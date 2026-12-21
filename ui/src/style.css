@@ -32,3 +32,4 @@ button:hover,button[aria-pressed=true]{color:var(--accent);background:var(--wash
 h1{font-size:25px;letter-spacing:-.7px;margin:12px 0 6px;color:var(--ink)}
 p{color:var(--muted)}
 @media(max-width:740px){.shell{display:block;height:auto}aside{max-height:42vh}.empty{margin:5vh auto}}
+input[type=checkbox]{display:inline;width:auto;accent-color:var(--accent)}

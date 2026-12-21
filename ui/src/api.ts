@@ -1,4 +1,4 @@
-export type Profile = {name:string;environment:string;host:string;port:number}
+export type Profile = {name:string;environment:string;host:string;port:number;tls:boolean}
 export type Target = {id:string;capability:number}
 export type Tab = Target & {profile:Profile;connected:boolean}
 declare global {
