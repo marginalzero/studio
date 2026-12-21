@@ -1,3 +1,4 @@
+import {Grid} from "./Grid"
 import {useRef,useState} from "react"
 import {call} from "./api"
 type Descriptor={kind:string;count:string|null;limitation:string;data:unknown[]}
@@ -12,6 +13,7 @@ export function Explorer({id}:{id:string}){
  const [info,details]=useState<Descriptor>()
  const [prefix,filter]=useState("")
  const [offset,move]=useState(0)
+ const [data,view]=useState(true)
  const revision=useRef(0)
  async function list(){
   const rev=++revision.current
@@ -23,7 +25,7 @@ export function Explorer({id}:{id:string}){
  }
  async function open(next:string){
   const rev=++revision.current
-  details(undefined);choose(next);describe([]);warn("Reading schema…")
+  view(true);details(undefined);choose(next);describe([]);warn("Reading schema…")
   try{
    const cols=await call<Column[]>("describe",{id,name:next})
    if(rev===revision.current){describe(cols);warn("")}
@@ -54,9 +56,9 @@ export function Explorer({id}:{id:string}){
  {info.count&&<div className="actions">{info.count} items
  <button disabled={offset===0} onClick={()=>inspect(name,offset-25)}>Previous</button>
  <button disabled={info.data.length?offset+25>=Number(info.count):info.count==="0"} onClick={()=>inspect(name,info.data.length?offset+25:0)}>{info.data.length?"Next":"Expand"}</button></div>}
- {info.data.length>0&&<pre>{JSON.stringify(info.data,null,2)}</pre>}</>:name?<><h2>{name}</h2><div className="actions"><button aria-pressed onClick={()=>open(name)}>Schema</button></div>
- <table><thead><tr>{["Column","q type","Role","Attribute"].map(c=><th key={c}>{c}</th>)}</tr></thead>
- <tbody>{columns.map(c=><tr key={c.name}><td>{c.name}</td><td>{c.kind}</td><td>{c.key?"Key":"Value"}</td><td>{c.attr} {c.meaning}</td></tr>)}</tbody></table>
+ {info.data.length>0&&<pre>{JSON.stringify(info.data,null,2)}</pre>}</>:name?<><h2>{name}</h2><div className="actions"><button aria-pressed={data} onClick={()=>view(true)}>Data</button><button aria-pressed={!data} onClick={()=>view(false)}>Schema</button><button onClick={()=>open(name)}>Reload schema</button></div>
+ {data?(columns.length>0&&<Grid key={name} id={id} name={name} columns={columns}/>):<table><thead><tr>{["Column","q type","Role","Attribute"].map(c=><th key={c}>{c}</th>)}</tr></thead>
+ <tbody>{columns.map(c=><tr key={c.name}><td>{c.name}</td><td>{c.kind}</td><td>{c.key?"Key":"Value"}</td><td>{c.attr} {c.meaning}</td></tr>)}</tbody></table>}
  </>:<p>Open Tables or enter a fully qualified table name.</p>}
  {name&&!info&&<small>Storage layout, partitions and generation unavailable on this connection.</small>}
  </section></div>

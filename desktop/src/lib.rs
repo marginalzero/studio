@@ -199,3 +199,5 @@ mod catalog;
 pub use catalog::*;
 mod inspect;
 pub use inspect::*;
+mod grid;
+pub use grid::*;

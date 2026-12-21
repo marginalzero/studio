@@ -106,6 +106,14 @@ async fn inspect(
 ) -> Result<studio_desktop::Descriptor, String> {
     work(host, move |s| s.inspect(&id, &name, offset)).await
 }
+#[tauri::command]
+async fn preview(
+    host: Host<'_>,
+    id: String,
+    spec: studio_desktop::Preview,
+) -> Result<studio_desktop::Page, String> {
+    work(host, move |s| s.preview(&id, &spec)).await
+}
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
@@ -118,6 +126,7 @@ fn main() {
         })
         .manage(Arc::new(Studio::new(Duration::from_secs(8))))
         .invoke_handler(tauri::generate_handler![
+            preview,
             inspect,
             catalog,
             describe,
