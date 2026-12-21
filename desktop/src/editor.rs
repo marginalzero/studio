@@ -3,6 +3,9 @@ use serde::Serialize;
 
 #[derive(Serialize)]
 pub struct ResultView {
+    pub received: usize,
+    pub elapsed_ms: f64,
+    pub engine_ms: Option<f64>,
     pub kind: &'static str,
     pub tag: i8,
     pub cells: Vec<Cell>,
@@ -23,6 +26,9 @@ impl ResultView {
             _ => "Atom",
         };
         let mut view = Self {
+            received: 0,
+            elapsed_ms: 0.,
+            engine_ms: None,
             kind,
             tag,
             cells: vec![],
@@ -80,7 +86,12 @@ impl Studio {
         self.admit(p.clone(), auth, Some(parent.to_owned()))
     }
     pub fn evaluate(&self, id: &str, q: &str) -> Result<ResultView, String> {
-        let value = self.execute(id, q)?;
-        ResultView::new(&value)
+        let start = std::time::Instant::now();
+        let (value, bytes) = self.measured(id, q)?;
+        let elapsed = start.elapsed().as_secs_f64() * 1000.;
+        let mut view = ResultView::new(&value)?;
+        view.elapsed_ms = elapsed;
+        view.received = bytes;
+        Ok(view)
     }
 }

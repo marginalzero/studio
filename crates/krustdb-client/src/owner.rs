@@ -9,10 +9,13 @@ use std::{
     time::{Duration, Instant},
 };
 
-type Reply = Result<Value, Error>;
+type Reply = Result<(Value, usize), Error>;
 pub struct Job(Receiver<Reply>);
 impl Job {
-    pub fn wait(self) -> Reply {
+    pub fn wait(self) -> Result<Value, Error> {
+        self.measured().map(|(v, _)| v)
+    }
+    pub fn measured(self) -> Reply {
         self.0.recv().unwrap_or(Err(Error::Closed))
     }
 }

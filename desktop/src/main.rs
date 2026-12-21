@@ -134,6 +134,26 @@ async fn evaluate(
 ) -> Result<studio_desktop::ResultView, String> {
     work(host, move |s| s.evaluate(&id, &query)).await
 }
+#[tauri::command]
+fn save_script(db: Settings, name: String, query: String) -> Result<(), String> {
+    db.save_script(&name, &query)
+}
+#[tauri::command]
+fn scripts(db: Settings) -> Result<Vec<(String, String)>, String> {
+    db.scripts()
+}
+#[tauri::command]
+fn history(db: Settings) -> Result<Vec<String>, String> {
+    db.history()
+}
+#[tauri::command]
+fn clear_history(db: Settings) -> Result<(), String> {
+    db.clear_history()
+}
+#[tauri::command]
+fn record(db: Settings, query: String) -> Result<(), String> {
+    db.record(&query, true)
+}
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
@@ -146,6 +166,11 @@ fn main() {
         })
         .manage(Arc::new(Studio::new(Duration::from_secs(8))))
         .invoke_handler(tauri::generate_handler![
+            save_script,
+            scripts,
+            history,
+            clear_history,
+            record,
             open_editor,
             evaluate,
             preview,
