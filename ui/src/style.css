@@ -57,3 +57,7 @@ summary{cursor:pointer;color:var(--accent);font-weight:550;padding:6px}
 .filters input{flex:1;min-width:80px}
 .pane .actions button{flex:none}
 th button{border:none;background:none;padding:0}
+.scroll tr:not([aria-hidden]) td{height:39px}
+.options input[type=number]{width:75px}
+dialog{max-width:min(36rem,90vw);border:1px solid var(--line);border-radius:12px;padding:24px;color:var(--ink);background:var(--paper)}
+dialog::backdrop{background:#10252e66}
