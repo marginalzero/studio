@@ -44,3 +44,12 @@ th,td{border-bottom:1px solid var(--line);padding:9px 14px}
 th{background:var(--bg);position:sticky;top:0;z-index:1}
 tbody tr:hover{background:var(--wash)}
 @media(max-width:740px){.explorer{display:block;height:auto}nav{max-height:25vh}}
+.scroll{overflow:auto;max-height:54vh;border:1px solid var(--line);border-radius:8px}
+.scroll td{max-width:44ch;overflow:hidden;text-overflow:ellipsis}
+.actions label{margin:0}
+.actions label select{display:inline-block;width:auto;margin:0 0 0 6px}
+summary{cursor:pointer;color:var(--accent);font-weight:550;padding:6px}
+.options{position:absolute;background:var(--paper);border:1px solid var(--line);border-radius:8px;max-height:45vh;overflow:auto;z-index:2;min-width:170px;padding:12px}
+.options label{padding:3px}
+.pager small{margin-right:auto}
+.pane pre{white-space:pre-wrap;overflow-wrap:anywhere}
