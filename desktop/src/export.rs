@@ -76,6 +76,30 @@ fn write_rows(
     Ok(())
 }
 pub fn export_page(path: &Path, job: &Export) -> Result<(), String> {
+    write_file(path, job, None, |_| true)
+}
+type Source<'a> = dyn FnMut(usize) -> Result<Page, String> + 'a;
+pub fn export_stream(
+    path: &Path,
+    job: &Export,
+    best_effort: bool,
+    mut source: impl FnMut(usize) -> Result<Page, String>,
+    progress: impl FnMut(usize) -> bool,
+) -> Result<(), String> {
+    if !best_effort {
+        return Err("No snapshot available. Choose best effort.".into());
+    }
+    if !job.selected.is_empty() {
+        return Err("Use current page to export selected rows".into());
+    }
+    write_file(path, job, Some(&mut source), progress)
+}
+fn write_file(
+    path: &Path,
+    job: &Export,
+    source: Option<&mut Source<'_>>,
+    mut progress: impl FnMut(usize) -> bool,
+) -> Result<(), String> {
     if !job.overwrite && path.exists() {
         return Err("Destination exists. Confirm overwrite first.".into());
     }
@@ -92,14 +116,44 @@ pub fn export_page(path: &Path, job: &Export) -> Result<(), String> {
             .map_err(file_error)?,
             Format::Json => write!(
                 out,
-                "{{\"version\":1,\"schema\":{},\"keys\":{},\"rows\":[",
+                "{{\"version\":1,\"scope\":\"{}\",\"schema\":{},\"keys\":{},\"rows\":[",
+                if source.is_some() {
+                    "live-best-effort"
+                } else if job.selected.is_empty() {
+                    "page"
+                } else {
+                    "selection"
+                },
                 Value::Array(schema(&job.page)),
                 json!(job.keys)
             )
             .map_err(file_error)?,
         }
         let mut total = 0;
-        write_rows(&mut out, &job.page, job, &mut total).map_err(file_error)?;
+        if let Some(read) = source {
+            let expected = schema(&job.page);
+            loop {
+                if !progress(total) {
+                    return Err("Export cancelled".into());
+                }
+                let page = read(total)?;
+                if schema(&page) != expected {
+                    return Err("Schema changed. Export stopped.".into());
+                }
+                if page.rows == 0 && page.more {
+                    return Err("No page progress".into());
+                }
+                write_rows(&mut out, &page, job, &mut total).map_err(file_error)?;
+                if !page.more {
+                    break;
+                }
+            }
+        } else {
+            write_rows(&mut out, &job.page, job, &mut total).map_err(file_error)?;
+        }
+        if !progress(total) {
+            return Err("Export cancelled".into());
+        }
         if job.format == Format::Json {
             out.write_all(b"]}").map_err(file_error)?
         }

@@ -110,7 +110,7 @@ export function Grid({id,name,columns,openQ}:{openQ:(text:string)=>void;id:strin
  <button disabled={!offset} onClick={()=>move(offset-limit)}>Previous</button>
  <button disabled={!page.more} onClick={()=>move(offset+limit)}>Next</button></div>
  <button onClick={()=>openQ(page.query)}>Open q</button>
- <Export page={page} keys={columns.filter(c=>c.key&&chosen.includes(c.name)).map(c=>c.name)}/>
+ <Export id={id} spec={{name,columns:chosen,limit,offset,filters,sort}} page={page} keys={columns.filter(c=>c.key&&chosen.includes(c.name)).map(c=>c.name)}/>
  <details><summary>Generated q</summary><pre>{page.query}</pre></details>
  </>}
  </>
