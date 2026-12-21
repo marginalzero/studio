@@ -1,0 +1,9 @@
+{
+  "name": "krustdb-studio",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {"build": "tsc --noEmit && node build.mjs"},
+  "dependencies": {"react":"19.2.4","react-dom":"19.2.4"},
+  "devDependencies": {"typescript":"5.9.3","esbuild":"0.25.12","@types/react":"19.2.7","@types/react-dom":"19.2.3"}
+}

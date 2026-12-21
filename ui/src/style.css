@@ -1,0 +1,34 @@
+:root{font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color-scheme:light dark;--paper:light-dark(#fff,#171c20);--bg:light-dark(#f5f7f8,#111619);--ink:light-dark(#1a292b,#eef5f5);--muted:light-dark(#54656b,#b3bfc4);--line:light-dark(#dbe2e4,#374148);--accent:light-dark(#00674f,#7ddfbb);--wash:light-dark(#e2f5ee,#163731);background:var(--bg);color:var(--ink)}
+*{box-sizing:border-box}
+body,h1,h2,h3,p{margin:0}header,.target,.actions,.address{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{height:56px;padding:0 20px;background:#17282b;color:white;font-size:17px}
+header span{color:#93e5c4}
+.brand{font:800 18px monospace;border:1px solid;border-radius:7px;padding:3px 7px}
+header small{margin-left:auto;color:#c3d6d6}
+.shell{display:grid;grid-template-columns:288px minmax(0,1fr);height:calc(100dvh - 56px)}
+aside,main{overflow:auto;min-width:0}
+aside{background:var(--paper);border-right:1px solid var(--line);padding:20px}
+h2{font-size:17px;margin-bottom:12px}
+h3{font-size:14px;margin-bottom:15px}
+form{margin-top:22px;border-top:1px solid var(--line);padding-top:18px}
+fieldset{padding:0;border:none;margin:0;min-width:0}
+label,small,output{display:block;color:var(--muted);font-size:13px}
+label{margin-bottom:13px}
+button,input,select,textarea{font:inherit;color:inherit;padding:8px 11px;background:var(--paper);border:1px solid var(--line);border-radius:6px;max-width:100%}
+input,select{display:block;margin-top:4px;width:100%;color:var(--ink)}
+.address{display:grid;grid-template-columns:1fr 84px}
+button{cursor:pointer;font-size:13px;font-weight:550}
+button:hover,button[aria-pressed=true]{color:var(--accent);background:var(--wash);border-color:var(--accent)}
+:focus-visible{outline:3px solid #388cec;outline-offset:2px}
+:disabled{opacity:.55;cursor:default}
+.primary{background:#00674f;color:#fff;border-color:#00674f}
+.actions{margin:10px 0}
+.actions button{flex:auto}
+.connection{display:block;width:100%;text-align:left;overflow-wrap:anywhere;margin:6px 0}
+.target{background:var(--paper);padding:14px 20px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.target div{margin-right:auto}
+.notice{padding:7px 20px;font-size:13px;color:var(--accent);background:var(--wash)}
+.empty{text-align:center;margin:20vh auto;color:var(--accent);padding:16px}
+h1{font-size:25px;letter-spacing:-.7px;margin:12px 0 6px;color:var(--ink)}
+p{color:var(--muted)}
+@media(max-width:740px){.shell{display:block;height:auto}aside{max-height:42vh}.empty{margin:5vh auto}}
