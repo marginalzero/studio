@@ -97,6 +97,15 @@ async fn describe(
 ) -> Result<Vec<studio_desktop::Column>, String> {
     work(host, move |s| s.describe(&id, &name)).await
 }
+#[tauri::command]
+async fn inspect(
+    host: Host<'_>,
+    id: String,
+    name: String,
+    offset: Option<u64>,
+) -> Result<studio_desktop::Descriptor, String> {
+    work(host, move |s| s.inspect(&id, &name, offset)).await
+}
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
@@ -109,6 +118,7 @@ fn main() {
         })
         .manage(Arc::new(Studio::new(Duration::from_secs(8))))
         .invoke_handler(tauri::generate_handler![
+            inspect,
             catalog,
             describe,
             connect,
