@@ -85,6 +85,18 @@ async fn test_connection(
 fn disconnect(host: Host, id: String) {
     host.disconnect(&id)
 }
+#[tauri::command]
+async fn catalog(host: Host<'_>, id: String) -> Result<Vec<studio_desktop::Object>, String> {
+    work(host, move |s| s.catalog(&id)).await
+}
+#[tauri::command]
+async fn describe(
+    host: Host<'_>,
+    id: String,
+    name: String,
+) -> Result<Vec<studio_desktop::Column>, String> {
+    work(host, move |s| s.describe(&id, &name)).await
+}
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
@@ -97,6 +109,8 @@ fn main() {
         })
         .manage(Arc::new(Studio::new(Duration::from_secs(8))))
         .invoke_handler(tauri::generate_handler![
+            catalog,
+            describe,
             connect,
             test_connection,
             profiles,

@@ -1,3 +1,4 @@
+import {Explorer} from "./Explorer"
 import {useEffect,useRef,useState} from "react"
 import {createRoot} from "react-dom/client"
 import {call,Profile,Target,Tab} from "./api"
@@ -95,6 +96,7 @@ function App(){
  <span role="status">{current.connected?"Connected":"Disconnected"}</span>
  {current.connected&&<button onClick={close}>Disconnect</button>}</div>
  <div className="notice">Browse · Client-side restriction only</div>
+ {current.connected&&<Explorer key={current.id} id={current.id}/>}
  </>:<section className="empty">
  <svg viewBox="0 0 96 96" width="100" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2"><path d="M15 30v36q33 28 66 0V30M15 48q33 28 66 0"/><ellipse cx="48" cy="30" rx="33" ry="13"/><path d="M34 30h28m-14-6v12"/></svg>
  <h1>Connect to a database</h1><p>Choose an endpoint to explore tables and schemas.<br/>New sessions start in browse mode.</p></section>}
