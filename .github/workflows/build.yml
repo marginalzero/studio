@@ -1,0 +1,14 @@
+name: Build
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  sdk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo fmt -p krustdb-client -- --check
+      - run: cargo clippy --locked -p krustdb-client -- -D warnings
+      - run: cargo build --locked --release -p krustdb-client
