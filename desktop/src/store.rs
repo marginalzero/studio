@@ -49,7 +49,7 @@ fn local_error(_: rusqlite::Error) -> String {
 impl Store {
     pub fn open(path: &Path, vault: Arc<dyn Vault>) -> Result<Self, String> {
         let db = Connection::open(path).map_err(local_error)?;
-        db.execute_batch("CREATE TABLE IF NOT EXISTS profiles(id TEXT PRIMARY KEY, profile TEXT NOT NULL, vault TEXT)").map_err(local_error)?;
+        db.execute_batch("CREATE TABLE IF NOT EXISTS scripts(name TEXT PRIMARY KEY, source TEXT NOT NULL); CREATE TABLE IF NOT EXISTS history(source TEXT NOT NULL); CREATE TABLE IF NOT EXISTS profiles(id TEXT PRIMARY KEY, profile TEXT NOT NULL, vault TEXT)").map_err(local_error)?;
         Ok(Self {
             db: Mutex::new(db),
             vault,
@@ -72,7 +72,7 @@ impl Store {
         }
         Ok(result)
     }
-    fn record(db: &Connection, id: &str) -> Result<(String, Option<String>), String> {
+    fn profile_row(db: &Connection, id: &str) -> Result<(String, Option<String>), String> {
         db.query_row("SELECT profile,vault FROM profiles WHERE id=?", [id], |r| {
             Ok((r.get(0)?, r.get(1)?))
         })
@@ -80,7 +80,7 @@ impl Store {
     }
     pub fn credential(&self, id: &str, p: &Profile) -> Result<String, String> {
         let db = self.db.lock().unwrap();
-        let (raw, reference) = Self::record(&db, id)?;
+        let (raw, reference) = Self::profile_row(&db, id)?;
         if serde_json::from_str::<Profile>(&raw).map_err(|_| "Invalid profile")? != *p {
             return Err("Profile changed. Enter credentials again.".into());
         }
@@ -97,7 +97,7 @@ impl Store {
         let mut db = self.db.lock().unwrap();
         let tx = db.transaction().map_err(local_error)?;
         let old = if let Some(key) = id {
-            Self::record(&tx, key)?.1
+            Self::profile_row(&tx, key)?.1
         } else {
             None
         };
@@ -131,10 +131,62 @@ impl Store {
     }
     pub fn delete(&self, id: &str) -> Result<(), String> {
         let db = self.db.lock().unwrap();
-        if let Some(key) = Self::record(&db, id)?.1 {
+        if let Some(key) = Self::profile_row(&db, id)?.1 {
             self.vault.remove(&key)?
         }
         db.execute("DELETE FROM profiles WHERE id=?", [id])
+            .map_err(local_error)?;
+        Ok(())
+    }
+}
+impl Store {
+    pub fn save_script(&self, name: &str, q: &str) -> Result<(), String> {
+        if name.trim().is_empty() || name.len() > 255 || q.len() > krustdb_client::LIMIT {
+            return Err("Check script name and size".into());
+        }
+        self.db
+            .lock()
+            .unwrap()
+            .execute("INSERT OR REPLACE INTO scripts VALUES(?,?)", [name, q])
+            .map_err(local_error)?;
+        Ok(())
+    }
+    pub fn scripts(&self) -> Result<Vec<(String, String)>, String> {
+        let db = self.db.lock().unwrap();
+        let mut stmt = db
+            .prepare("SELECT name,source FROM scripts ORDER BY name")
+            .map_err(local_error)?;
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(local_error)?
+            .collect::<Result<_, _>>()
+            .map_err(local_error)
+    }
+    pub fn record(&self, q: &str, enabled: bool) -> Result<(), String> {
+        if enabled {
+            let mut db = self.db.lock().unwrap();
+            let tx = db.transaction().map_err(local_error)?;
+            tx.execute("INSERT INTO history VALUES(?)", [q])
+                .map_err(local_error)?;
+            tx.execute("DELETE FROM history WHERE rowid NOT IN (SELECT rowid FROM history ORDER BY rowid DESC LIMIT 100)",[]).map_err(local_error)?;
+            tx.commit().map_err(local_error)?;
+        }
+        Ok(())
+    }
+    pub fn history(&self) -> Result<Vec<String>, String> {
+        let db = self.db.lock().unwrap();
+        let mut stmt = db
+            .prepare("SELECT source FROM history ORDER BY rowid DESC")
+            .map_err(local_error)?;
+        stmt.query_map([], |r| r.get(0))
+            .map_err(local_error)?
+            .collect::<Result<_, _>>()
+            .map_err(local_error)
+    }
+    pub fn clear_history(&self) -> Result<(), String> {
+        self.db
+            .lock()
+            .unwrap()
+            .execute("DELETE FROM history", [])
             .map_err(local_error)?;
         Ok(())
     }

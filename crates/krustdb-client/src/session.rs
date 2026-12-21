@@ -119,18 +119,19 @@ impl Session {
         let deadline = Instant::now()
             .checked_add(self.timeout)
             .ok_or(Error::Configuration)?;
-        self.run(q, deadline, |_| Ok(()))
+        self.run(q, deadline, |_| Ok(())).map(|(value, _)| value)
     }
     pub(crate) fn run(
         &mut self,
         q: &[u8],
         deadline: Instant,
         mut emit: impl FnMut(Value) -> Result<(), Error>,
-    ) -> Result<Value, Error> {
+    ) -> Result<(Value, usize), Error> {
         if q.len() > LIMIT - 14 {
             return Err(Error::Limit);
         }
         let mut wire = Timed {
+            received: 0,
             socket: self.socket.as_mut().ok_or(Error::Closed)?,
             deadline,
         };
@@ -147,7 +148,7 @@ impl Session {
                 match kind {
                     0 => emit(value?)?,
                     1 => wire.send(b"\x01\x02\0\0\x11\0\0\0\x80refused\0")?,
-                    _ => return value,
+                    _ => return value.map(|v| (v, wire.received)),
                 }
             }
         })();
@@ -158,6 +159,7 @@ impl Session {
     }
 }
 struct Timed<'a> {
+    received: usize,
     socket: &'a mut Stream,
     deadline: Instant,
 }
@@ -187,7 +189,9 @@ impl Read for Timed<'_> {
         self.socket
             .tcp()
             .set_read_timeout(Some(self.remaining()?))?;
-        self.socket.read(dst)
+        let n = self.socket.read(dst)?;
+        self.received += n;
+        Ok(n)
     }
 }
 

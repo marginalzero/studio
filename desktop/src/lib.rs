@@ -89,7 +89,12 @@ pub fn message(e: Error) -> String {
         }
         Error::Limit => "Limit reached · Request fewer rows or columns",
         Error::Closed => "Disconnected · Reconnect to continue",
-        Error::Q(bytes) => return format!("q error · {}", String::from_utf8_lossy(&bytes)),
+        Error::Q(bytes) => {
+            return match String::from_utf8(bytes) {
+                Ok(text) => format!("q error · {text}"),
+                Err(e) => format!("q error · bytes {}", grid::hex(e.as_bytes())),
+            };
+        }
         _ => "Protocol · Unsupported or invalid response",
     }
     .into()
@@ -200,13 +205,16 @@ impl Studio {
             .ok_or_else(|| message(Error::Closed))
     }
     pub fn execute(&self, id: &str, q: &str) -> Result<Value, String> {
+        self.measured(id, q).map(|(v, _)| v)
+    }
+    fn measured(&self, id: &str, q: &str) -> Result<(Value, usize), String> {
         let c = self.connection(id)?;
         if !c.execution {
             return Err("Browse · Client-side restriction only".into());
         }
         c.owner
             .submit(q.as_bytes(), self.timeout)
-            .and_then(|job| job.wait())
+            .and_then(|job| job.measured())
             .map_err(message)
     }
 }
