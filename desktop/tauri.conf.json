@@ -1,0 +1,12 @@
+{
+  "productName": "KrustDB Studio",
+  "version": "0.1.0",
+  "identifier": "com.marginalzero.krustdb.studio",
+  "build": {"frontendDist": "../ui/dist", "beforeBuildCommand": "npm --prefix ../ui run build"},
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [{"title":"KrustDB Studio","width":1240,"height":800,"minWidth":760,"minHeight":540}],
+    "security": {"csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'none'; object-src 'none'; base-uri 'none'"}
+  },
+  "bundle": {"active":true,"icon":["icons/icon.png"]}
+}
