@@ -4,6 +4,10 @@ use std::{
     net::{Shutdown, SocketAddr, TcpStream},
     time::Duration,
 };
+use std::{
+    sync::atomic::{AtomicU64, Ordering},
+    time::Instant,
+};
 
 impl From<io::Error> for Error {
     fn from(e: io::Error) -> Self {
@@ -13,7 +17,10 @@ impl From<io::Error> for Error {
         }
     }
 }
+static NEXT: AtomicU64 = AtomicU64::new(1);
 pub struct Session {
+    epoch: u64,
+    timeout: Duration,
     socket: Option<TcpStream>,
     capability: u8,
 }
@@ -35,6 +42,8 @@ impl Session {
         }
         Ok(Self {
             socket: Some(socket),
+            epoch: NEXT.fetch_add(1, Ordering::Relaxed),
+            timeout,
             capability: hello[0],
         })
     }
@@ -50,31 +59,80 @@ impl Session {
         }
         Ok(())
     }
+    pub fn epoch(&self) -> u64 {
+        self.epoch
+    }
+    pub(crate) fn interrupt(&self) -> Result<TcpStream, Error> {
+        Ok(self.socket.as_ref().ok_or(Error::Closed)?.try_clone()?)
+    }
     pub fn execute(&mut self, q: &[u8]) -> Result<Value, Error> {
+        let deadline = Instant::now()
+            .checked_add(self.timeout)
+            .ok_or(Error::Configuration)?;
+        self.run(q, deadline, |_| Ok(()))
+    }
+    pub(crate) fn run(
+        &mut self,
+        q: &[u8],
+        deadline: Instant,
+        mut emit: impl FnMut(Value) -> Result<(), Error>,
+    ) -> Result<Value, Error> {
         if q.len() > LIMIT - 14 {
             return Err(Error::Limit);
         }
-        let result = Self::request(
-            self.socket.as_mut().ok_or(Error::Closed)?,
-            self.capability,
-            q,
-        );
+        let mut wire = Timed {
+            socket: self.socket.as_mut().ok_or(Error::Closed)?,
+            deadline,
+        };
+        let result = (|| {
+            let mut request = vec![1, 1, 0, 0];
+            request.extend((q.len() as u32 + 14).to_le_bytes());
+            request.extend([10, 0]);
+            request.extend((q.len() as u32).to_le_bytes());
+            request.extend(q);
+
+            wire.send(&request)?;
+            loop {
+                let (kind, value) = crate::frame::receive(&mut wire, self.capability)?;
+                match kind {
+                    0 => emit(value?)?,
+                    1 => wire.send(b"\x01\x02\0\0\x11\0\0\0\x80refused\0")?,
+                    _ => return value,
+                }
+            }
+        })();
         if !matches!(result, Ok(_) | Err(Error::Q(_) | Error::Unsupported(_))) {
             let _ = self.close();
         }
         result
     }
-    fn request(s: &mut TcpStream, cap: u8, q: &[u8]) -> Result<Value, Error> {
-        let mut request = vec![1, 1, 0, 0];
-        request.extend((q.len() as u32 + 14).to_le_bytes());
-        request.extend([10, 0]);
-        request.extend((q.len() as u32).to_le_bytes());
-        request.extend(q);
-        s.write_all(&request)?;
-        let (kind, value) = crate::frame::receive(s, cap)?;
-        if kind != 2 {
-            return Err(Error::Malformed);
+}
+struct Timed<'a> {
+    socket: &'a mut TcpStream,
+    deadline: Instant,
+}
+impl Timed<'_> {
+    fn remaining(&self) -> io::Result<Duration> {
+        self.deadline
+            .checked_duration_since(Instant::now())
+            .filter(|t| !t.is_zero())
+            .ok_or(io::ErrorKind::TimedOut.into())
+    }
+    fn send(&mut self, mut bytes: &[u8]) -> io::Result<()> {
+        while !bytes.is_empty() {
+            self.socket.set_write_timeout(Some(self.remaining()?))?;
+            let n = self.socket.write(bytes)?;
+            if n == 0 {
+                return Err(io::ErrorKind::WriteZero.into());
+            }
+            bytes = &bytes[n..]
         }
-        value
+        Ok(())
+    }
+}
+impl Read for Timed<'_> {
+    fn read(&mut self, dst: &mut [u8]) -> io::Result<usize> {
+        self.socket.set_read_timeout(Some(self.remaining()?))?;
+        self.socket.read(dst)
     }
 }
