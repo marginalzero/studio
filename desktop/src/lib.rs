@@ -195,3 +195,5 @@ impl Studio {
             .map_err(message)
     }
 }
+mod catalog;
+pub use catalog::*;
