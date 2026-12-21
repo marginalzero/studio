@@ -154,6 +154,22 @@ fn clear_history(db: Settings) -> Result<(), String> {
 fn record(db: Settings, query: String) -> Result<(), String> {
     db.record(&query, true)
 }
+#[tauri::command]
+async fn export(host: Host<'_>, job: studio_desktop::Export) -> Result<(), String> {
+    work(host, move |_| {
+        let name = if job.format == studio_desktop::Format::Csv {
+            "result.csv"
+        } else {
+            "result.json"
+        };
+        let path = rfd::FileDialog::new()
+            .set_file_name(name)
+            .save_file()
+            .ok_or("Export cancelled")?;
+        studio_desktop::export_page(&path, &job)
+    })
+    .await
+}
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
@@ -166,6 +182,7 @@ fn main() {
         })
         .manage(Arc::new(Studio::new(Duration::from_secs(8))))
         .invoke_handler(tauri::generate_handler![
+            export,
             save_script,
             scripts,
             history,
