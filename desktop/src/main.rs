@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::{sync::Arc, time::Duration};
 use studio_desktop::{Profile, Studio, Target};
 use studio_desktop::{Saved, Store, SystemVault};
@@ -154,9 +155,36 @@ fn clear_history(db: Settings) -> Result<(), String> {
 fn record(db: Settings, query: String) -> Result<(), String> {
     db.record(&query, true)
 }
+#[derive(Default)]
+struct Transfers {
+    rows: AtomicUsize,
+    cancel: AtomicBool,
+    running: AtomicBool,
+}
 #[tauri::command]
-async fn export(host: Host<'_>, job: studio_desktop::Export) -> Result<(), String> {
-    work(host, move |_| {
+fn transfer(state: State<Arc<Transfers>>, cancel: bool) -> usize {
+    if cancel {
+        state.cancel.store(true, Ordering::Release)
+    }
+    state.rows.load(Ordering::Acquire)
+}
+#[tauri::command]
+async fn export(
+    host: Host<'_>,
+    state: State<'_, Arc<Transfers>>,
+    id: String,
+    job: studio_desktop::Export,
+    spec: Option<studio_desktop::Preview>,
+    best_effort: bool,
+) -> Result<(), String> {
+    let state = state.inner().clone();
+    if state.running.swap(true, Ordering::AcqRel) {
+        return Err("An export is already active".into());
+    }
+    state.cancel.store(false, Ordering::Release);
+    state.rows.store(0, Ordering::Release);
+    let active = state.clone();
+    let result = work(host, move |s| {
         let name = if job.format == studio_desktop::Format::Csv {
             "result.csv"
         } else {
@@ -166,9 +194,28 @@ async fn export(host: Host<'_>, job: studio_desktop::Export) -> Result<(), Strin
             .set_file_name(name)
             .save_file()
             .ok_or("Export cancelled")?;
-        studio_desktop::export_page(&path, &job)
+        if let Some(mut req) = spec {
+            req.limit = 500;
+            studio_desktop::export_stream(
+                &path,
+                &job,
+                best_effort,
+                |start| {
+                    req.offset = start as u64;
+                    s.preview(&id, &req)
+                },
+                |n| {
+                    active.rows.store(n, Ordering::Release);
+                    !active.cancel.load(Ordering::Acquire)
+                },
+            )
+        } else {
+            studio_desktop::export_page(&path, &job)
+        }
     })
-    .await
+    .await;
+    state.running.store(false, Ordering::Release);
+    result
 }
 fn main() {
     tauri::Builder::default()
@@ -180,8 +227,10 @@ fn main() {
             app.manage(Arc::new(db));
             Ok(())
         })
+        .manage(Arc::new(Transfers::default()))
         .manage(Arc::new(Studio::new(Duration::from_secs(8))))
         .invoke_handler(tauri::generate_handler![
+            transfer,
             export,
             save_script,
             scripts,
