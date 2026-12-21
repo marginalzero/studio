@@ -114,6 +114,26 @@ async fn preview(
 ) -> Result<studio_desktop::Page, String> {
     work(host, move |s| s.preview(&id, &spec)).await
 }
+#[tauri::command]
+async fn open_editor(
+    host: Host<'_>,
+    id: String,
+    confirmation: String,
+    secret: Option<String>,
+) -> Result<Target, String> {
+    work(host, move |s| {
+        s.open_editor(&id, &confirmation, secret.as_deref().unwrap_or(""))
+    })
+    .await
+}
+#[tauri::command]
+async fn evaluate(
+    host: Host<'_>,
+    id: String,
+    query: String,
+) -> Result<studio_desktop::ResultView, String> {
+    work(host, move |s| s.evaluate(&id, &query)).await
+}
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
@@ -126,6 +146,8 @@ fn main() {
         })
         .manage(Arc::new(Studio::new(Duration::from_secs(8))))
         .invoke_handler(tauri::generate_handler![
+            open_editor,
+            evaluate,
             preview,
             inspect,
             catalog,

@@ -11,7 +11,7 @@ export type Preview={name:string;columns:string[];offset:number;limit:number;fil
 type Layout={chosen:string[];widths:Record<string,number>}
 const layouts=new Map<string,Layout>()
 export const types=["mixed","boolean","guid","","byte","short","int","long","real","float","char","symbol","timestamp","month","date","datetime","timespan","minute","second","time"]
-export function Grid({id,name,columns}:{id:string;name:string;columns:Column[]}){
+export function Grid({id,name,columns,openQ}:{openQ:(text:string)=>void;id:string;name:string;columns:Column[]}){
  const key=JSON.stringify([id,name,columns])
  const [chosen,pick]=useState(()=>layouts.get(key)?.chosen??columns.map(c=>c.name).slice(0,12))
  const [widths,width]=useState<Record<string,number>>(()=>layouts.get(key)?.widths??{})
@@ -108,6 +108,7 @@ export function Grid({id,name,columns}:{id:string;name:string;columns:Column[]})
  <div className="actions pager"><small>Live · {page.rows?offset+1:0}–{offset+page.rows} · total unknown</small>
  <button disabled={!offset} onClick={()=>move(offset-limit)}>Previous</button>
  <button disabled={!page.more} onClick={()=>move(offset+limit)}>Next</button></div>
+ <button onClick={()=>openQ(page.query)}>Open q</button>
  <details><summary>Generated q</summary><pre>{page.query}</pre></details>
  </>}
  </>

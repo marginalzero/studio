@@ -1,3 +1,4 @@
+import {Editor} from "./Editor"
 import {Explorer} from "./Explorer"
 import {useEffect,useRef,useState} from "react"
 import {createRoot} from "react-dom/client"
@@ -14,6 +15,9 @@ function App(){
  const [id,select]=useState("")
  const [busy,lock]=useState(false)
  const [status,tell]=useState("")
+ const [editors,create]=useState<{key:number;parent:Tab;initial:string}[]>([])
+ const next=useRef(0)
+ const [active,focus]=useState(0)
  const current=tabs.find(t=>t.id===id)
  const [records,list]=useState<Saved[]>([])
  const [key,choose]=useState("")
@@ -41,6 +45,11 @@ function App(){
  async function remove(){
    try{await call("delete_profile",{id:key});load();await refresh()}catch(e){tell(String(e))}
  }
+ function openQ(initial:string){
+  if(!current)return
+  const key=++next.current
+  create(all=>[...all,{key,parent:current,initial}]);focus(key)
+ }
  async function open(test:boolean){
    if(busy)return
    lock(true)
@@ -62,6 +71,7 @@ function App(){
  }
  async function close(){
    await call("disconnect",{id})
+   create(all=>all.filter(t=>t.parent.id!==id));focus(0)
    update(ts=>ts.map(t=>t.id===id?{...t,connected:false}:t))
  }
  return <>
@@ -95,8 +105,13 @@ function App(){
  <small>{endpoint(current.profile)} · Session {id} · IPC {current.capability}</small></div>
  <span role="status">{current.connected?"Connected":"Disconnected"}</span>
  {current.connected&&<button onClick={close}>Disconnect</button>}</div>
- <div className="notice">Browse · Client-side restriction only</div>
- {current.connected&&<Explorer key={current.id} id={current.id}/>}
+ <div className="notice">
+ <button onClick={()=>focus(0)}>Browse · Client-side restriction only</button>
+ {editors.filter(t=>t.parent.id===id).map(t=><button key={t.key} aria-pressed={t.key===active} onClick={()=>focus(t.key)}>Query {t.key}</button>)}
+ {current.connected&&<button onClick={()=>openQ("")}>+ New query</button>}
+ </div>
+ {current.connected&&<div hidden={editors.some(t=>t.parent.id===id&&t.key===active)}><Explorer key={current.id} id={current.id} openQ={openQ}/></div>}
+ {editors.map(t=><div key={t.key} hidden={id!==t.parent.id||t.key!==active}><Editor parent={t.parent} initial={t.initial} close={()=>{create(all=>all.filter(x=>x.key!==t.key));focus(0)}}/></div>)}
  </>:<section className="empty">
  <svg viewBox="0 0 96 96" width="100" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2"><path d="M15 30v36q33 28 66 0V30M15 48q33 28 66 0"/><ellipse cx="48" cy="30" rx="33" ry="13"/><path d="M34 30h28m-14-6v12"/></svg>
  <h1>Connect to a database</h1><p>Choose an endpoint to explore tables and schemas.<br/>New sessions start in browse mode.</p></section>}
