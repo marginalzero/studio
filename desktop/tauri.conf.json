@@ -2,7 +2,7 @@
   "productName": "KrustDB Studio",
   "version": "0.1.0",
   "identifier": "com.marginalzero.krustdb.studio",
-  "build": {"frontendDist": "../ui/dist", "beforeBuildCommand": "npm --prefix ../ui run build"},
+  "build": {"frontendDist": "../ui/dist", "beforeBuildCommand": "npm --prefix ui run build"},
   "app": {
     "withGlobalTauri": true,
     "windows": [{"title":"KrustDB Studio","width":1240,"height":800,"minWidth":760,"minHeight":540}],
