@@ -12,9 +12,12 @@ pub enum Error {
     Admission,
     Configuration,
     Closed,
+    Unknown,
     Q(Vec<u8>),
     Unsupported(i8),
 }
 mod codec;
 mod frame;
 pub use codec::Value;
+mod owner;
+pub use owner::{Job, Owner};
