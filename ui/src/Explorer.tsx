@@ -4,7 +4,7 @@ import {call} from "./api"
 type Descriptor={kind:string;count:string|null;limitation:string;data:unknown[]}
 type ObjectInfo={name:string;keyed:boolean|null;reason?:string}
 export type Column={name:string;kind:string;key:boolean;attr:string;meaning:string}
-export function Explorer({id}:{id:string}){
+export function Explorer({id,openQ}:{id:string;openQ:(text:string)=>void}){
  const [objects,show]=useState<ObjectInfo[]|null>(null)
  const [query,edit]=useState("")
  const [name,choose]=useState("")
@@ -57,7 +57,7 @@ export function Explorer({id}:{id:string}){
  <button disabled={offset===0} onClick={()=>inspect(name,offset-25)}>Previous</button>
  <button disabled={info.data.length?offset+25>=Number(info.count):info.count==="0"} onClick={()=>inspect(name,info.data.length?offset+25:0)}>{info.data.length?"Next":"Expand"}</button></div>}
  {info.data.length>0&&<pre>{JSON.stringify(info.data,null,2)}</pre>}</>:name?<><h2>{name}</h2><div className="actions"><button aria-pressed={data} onClick={()=>view(true)}>Data</button><button aria-pressed={!data} onClick={()=>view(false)}>Schema</button><button onClick={()=>open(name)}>Reload schema</button></div>
- {data?(columns.length>0&&<Grid key={name} id={id} name={name} columns={columns}/>):<table><thead><tr>{["Column","q type","Role","Attribute"].map(c=><th key={c}>{c}</th>)}</tr></thead>
+ {data?(columns.length>0&&<Grid openQ={openQ} key={name} id={id} name={name} columns={columns}/>):<table><thead><tr>{["Column","q type","Role","Attribute"].map(c=><th key={c}>{c}</th>)}</tr></thead>
  <tbody>{columns.map(c=><tr key={c.name}><td>{c.name}</td><td>{c.kind}</td><td>{c.key?"Key":"Value"}</td><td>{c.attr} {c.meaning}</td></tr>)}</tbody></table>}
  </>:<p>Open Tables or enter a fully qualified table name.</p>}
  {name&&!info&&<small>Storage layout, partitions and generation unavailable on this connection.</small>}

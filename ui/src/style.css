@@ -61,3 +61,12 @@ th button{border:none;background:none;padding:0}
 .options input[type=number]{width:75px}
 dialog{max-width:min(36rem,90vw);border:1px solid var(--line);border-radius:12px;padding:24px;color:var(--ink);background:var(--paper)}
 dialog::backdrop{background:#10252e66}
+.editor{padding:20px;min-height:70vh}
+.editor textarea,.syntax{width:100%;font:15px/1.6 ui-monospace,monospace;tab-size:2;margin:14px 0 0}
+.editor textarea{min-height:120px;resize:vertical}
+.syntax{background:var(--bg);padding:10px;overflow:auto;max-height:140px}
+.syntax .symbol{color:light-dark(#a35106,#ffb178)}.syntax .keyword{color:light-dark(#2258b5,#8fbdff);font-weight:bold}
+.syntax .string{color:var(--accent)}.syntax .comment{color:var(--muted);font-style:italic}
+.syntax .time{color:light-dark(#a82e65,#ff95bb)}.syntax .lambda{color:light-dark(#732bb2,#d8aaff)}
+.values{display:flex;flex-wrap:wrap;gap:12px;font-size:18px}
+.notice button{margin-right:5px;padding:4px 10px}

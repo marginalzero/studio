@@ -100,6 +100,8 @@ pub struct Target {
     pub capability: u8,
 }
 struct Connection {
+    profile: Profile,
+    parent: Option<String>,
     owner: Owner,
     _lease: Lease,
     execution: bool,
@@ -155,26 +157,39 @@ impl Studio {
         self.connect_with(p, "")
     }
     pub fn connect_with(&self, p: Profile, auth: &str) -> Result<Target, String> {
+        self.admit(p, auth, None)
+    }
+    fn admit(&self, p: Profile, auth: &str, parent: Option<String>) -> Result<Target, String> {
         let lease = self.reserve(&p)?;
         let session = p.open(self.timeout, auth)?;
         let target = Target {
             id: format!("{}-{}", uuid::Uuid::new_v4(), session.epoch()),
             capability: session.capability(),
         };
-        self.connections.lock().unwrap().insert(
+        let mut sessions = self.connections.lock().unwrap();
+        if parent.as_ref().is_some_and(|id| !sessions.contains_key(id)) {
+            return Err("Parent disconnected".into());
+        }
+        sessions.insert(
             target.id.clone(),
             Arc::new(Connection {
                 owner: session.owner().map_err(message)?,
-                execution: false,
+                execution: parent.is_some(),
+                profile: p,
+                parent,
                 _lease: lease,
             }),
         );
         Ok(target)
     }
     pub fn disconnect(&self, id: &str) {
-        if let Some(c) = self.connections.lock().unwrap().remove(id) {
-            c.owner.stop_waiting()
-        }
+        self.connections.lock().unwrap().retain(|key, c| {
+            let keep = key != id && c.parent.as_deref() != Some(id);
+            if !keep {
+                c.owner.stop_waiting()
+            }
+            keep
+        });
     }
     fn connection(&self, id: &str) -> Result<Arc<Connection>, String> {
         self.connections
@@ -203,3 +218,6 @@ mod grid;
 pub use grid::*;
 mod filter;
 pub use filter::*;
+
+mod editor;
+pub use editor::*;
