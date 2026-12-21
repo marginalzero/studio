@@ -1,0 +1,141 @@
+use crate::Profile;
+use rusqlite::{Connection, params};
+use serde::Serialize;
+use std::{
+    path::Path,
+    sync::{Arc, Mutex},
+};
+use uuid::Uuid;
+
+pub trait Vault: Send + Sync {
+    fn get(&self, id: &str) -> Result<String, String>;
+    fn set(&self, id: &str, value: &str) -> Result<(), String>;
+    fn remove(&self, id: &str) -> Result<(), String>;
+}
+pub struct SystemVault;
+fn unavailable(_: keyring::Error) -> String {
+    "Credential store unavailable. Unlock it or use a session-only credential.".into()
+}
+fn entry(id: &str) -> Result<keyring::Entry, String> {
+    keyring::Entry::new("com.marginalzero.krustdb.studio", id).map_err(unavailable)
+}
+impl Vault for SystemVault {
+    fn get(&self, id: &str) -> Result<String, String> {
+        entry(id)?.get_password().map_err(unavailable)
+    }
+    fn set(&self, id: &str, value: &str) -> Result<(), String> {
+        entry(id)?.set_password(value).map_err(unavailable)
+    }
+    fn remove(&self, id: &str) -> Result<(), String> {
+        match entry(id)?.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(e) => Err(unavailable(e)),
+        }
+    }
+}
+#[derive(Serialize)]
+pub struct Saved {
+    pub id: String,
+    pub profile: Profile,
+    pub remember: bool,
+}
+pub struct Store {
+    db: Mutex<Connection>,
+    vault: Arc<dyn Vault>,
+}
+fn local_error(_: rusqlite::Error) -> String {
+    "Local settings unavailable. Check storage and permissions.".into()
+}
+impl Store {
+    pub fn open(path: &Path, vault: Arc<dyn Vault>) -> Result<Self, String> {
+        let db = Connection::open(path).map_err(local_error)?;
+        db.execute_batch("CREATE TABLE IF NOT EXISTS profiles(id TEXT PRIMARY KEY, profile TEXT NOT NULL, vault TEXT)").map_err(local_error)?;
+        Ok(Self {
+            db: Mutex::new(db),
+            vault,
+        })
+    }
+    pub fn list(&self) -> Result<Vec<Saved>, String> {
+        let db = self.db.lock().unwrap();
+        let mut stmt = db
+            .prepare("SELECT id,profile,vault IS NOT NULL FROM profiles ORDER BY rowid")
+            .map_err(local_error)?;
+        let mut rows = stmt.query([]).map_err(local_error)?;
+        let mut result = vec![];
+        while let Some(row) = rows.next().map_err(local_error)? {
+            result.push(Saved {
+                id: row.get(0).map_err(local_error)?,
+                profile: serde_json::from_str(&row.get::<_, String>(1).map_err(local_error)?)
+                    .map_err(|_| "Invalid saved profile")?,
+                remember: row.get(2).map_err(local_error)?,
+            })
+        }
+        Ok(result)
+    }
+    fn record(db: &Connection, id: &str) -> Result<(String, Option<String>), String> {
+        db.query_row("SELECT profile,vault FROM profiles WHERE id=?", [id], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
+        .map_err(local_error)
+    }
+    pub fn credential(&self, id: &str, p: &Profile) -> Result<String, String> {
+        let db = self.db.lock().unwrap();
+        let (raw, reference) = Self::record(&db, id)?;
+        if serde_json::from_str::<Profile>(&raw).map_err(|_| "Invalid profile")? != *p {
+            return Err("Profile changed. Enter credentials again.".into());
+        }
+        self.vault.get(&reference.ok_or("Enter a credential")?)
+    }
+    pub fn save(
+        &self,
+        id: Option<&str>,
+        profile: Profile,
+        secret: Option<&str>,
+    ) -> Result<Saved, String> {
+        profile.validate()?;
+        let raw = serde_json::to_string(&profile).map_err(|_| "Invalid profile")?;
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction().map_err(local_error)?;
+        let old = if let Some(key) = id {
+            Self::record(&tx, key)?.1
+        } else {
+            None
+        };
+        let id = id.map_or_else(|| Uuid::new_v4().to_string(), str::to_owned);
+        let reference = secret.map(|_| Uuid::new_v4().to_string());
+        tx.execute(
+            "INSERT OR REPLACE INTO profiles VALUES(?,?,?)",
+            params![id, raw, reference],
+        )
+        .map_err(local_error)?;
+        if let (Some(key), Some(value)) = (&reference, secret) {
+            if value.is_empty() {
+                return Err("Enter a credential to remember".into());
+            }
+            self.vault.set(key, value)?;
+        }
+        if let Err(e) = tx.commit() {
+            if let Some(key) = reference {
+                self.vault.remove(&key)?
+            }
+            return Err(local_error(e));
+        }
+        if let Some(key) = old {
+            self.vault.remove(&key)?
+        }
+        Ok(Saved {
+            id,
+            profile,
+            remember: secret.is_some(),
+        })
+    }
+    pub fn delete(&self, id: &str) -> Result<(), String> {
+        let db = self.db.lock().unwrap();
+        if let Some(key) = Self::record(&db, id)?.1 {
+            self.vault.remove(&key)?
+        }
+        db.execute("DELETE FROM profiles WHERE id=?", [id])
+            .map_err(local_error)?;
+        Ok(())
+    }
+}

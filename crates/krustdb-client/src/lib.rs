@@ -10,6 +10,7 @@ pub enum Error {
     Deadline,
     Negotiation,
     Admission,
+    Certificate,
     Configuration,
     Closed,
     Unknown,

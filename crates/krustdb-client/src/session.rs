@@ -21,18 +21,63 @@ static NEXT: AtomicU64 = AtomicU64::new(1);
 pub struct Session {
     epoch: u64,
     timeout: Duration,
-    socket: Option<TcpStream>,
+    socket: Option<Stream>,
     capability: u8,
 }
 impl Session {
     pub fn connect(addr: SocketAddr, timeout: Duration) -> Result<Self, Error> {
-        if !addr.ip().is_loopback() || addr.port() == 0 || timeout.is_zero() {
+        Self::local(addr, timeout, b"studio")
+    }
+    pub fn local(addr: SocketAddr, timeout: Duration, identity: &[u8]) -> Result<Self, Error> {
+        if !addr.ip().is_loopback() {
             return Err(Error::Configuration);
         }
-        let mut socket = TcpStream::connect_timeout(&addr, timeout)?;
-        socket.set_read_timeout(Some(timeout))?;
-        socket.set_write_timeout(Some(timeout))?;
-        socket.write_all(b"studio\x06\0")?;
+        Self::negotiate(Stream::Local(dial(addr, timeout)?), timeout, identity)
+    }
+    #[cfg(feature = "tls")]
+    pub fn secure(
+        host: &str,
+        port: u16,
+        timeout: Duration,
+        identity: &[u8],
+    ) -> Result<Self, Error> {
+        use rustls::{
+            ClientConfig, ClientConnection, RootCertStore, StreamOwned, pki_types::ServerName,
+        };
+        use std::net::ToSocketAddrs;
+        let name = ServerName::try_from(host.to_owned()).map_err(|_| Error::Configuration)?;
+        let mut roots = RootCertStore::empty();
+        roots.add_parsable_certificates(rustls_native_certs::load_native_certs().certs);
+        if roots.is_empty() {
+            return Err(Error::Certificate);
+        }
+        let config = ClientConfig::builder()
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+        let mut conn =
+            ClientConnection::new(config.into(), name).map_err(|_| Error::Certificate)?;
+        let mut sock = (host, port)
+            .to_socket_addrs()?
+            .find_map(|addr| dial(addr, timeout).ok())
+            .ok_or(Error::Transport)?;
+        conn.complete_io(&mut sock)
+            .map_err(|_| Error::Certificate)?;
+        Self::negotiate(
+            Stream::Secure(Box::new(StreamOwned::new(conn, sock))),
+            timeout,
+            identity,
+        )
+    }
+    fn negotiate(mut socket: Stream, timeout: Duration, identity: &[u8]) -> Result<Self, Error> {
+        if identity.len() > 1022 || identity.contains(&0) {
+            return Err(Error::Configuration);
+        }
+        let mut hello = [0u8; 1024];
+        hello[..identity.len()].copy_from_slice(identity);
+        hello[identity.len()] = 6;
+        socket.write_all(&hello[..identity.len() + 2])?;
+        hello.fill(0);
+        socket.flush()?;
         let mut hello = [0];
         if socket.read(&mut hello)? == 0 {
             return Err(Error::Admission);
@@ -55,7 +100,7 @@ impl Session {
     }
     pub fn close(&mut self) -> Result<(), Error> {
         if let Some(s) = self.socket.take() {
-            s.shutdown(Shutdown::Both)?
+            s.tcp().shutdown(Shutdown::Both)?
         }
         Ok(())
     }
@@ -63,7 +108,12 @@ impl Session {
         self.epoch
     }
     pub(crate) fn interrupt(&self) -> Result<TcpStream, Error> {
-        Ok(self.socket.as_ref().ok_or(Error::Closed)?.try_clone()?)
+        Ok(self
+            .socket
+            .as_ref()
+            .ok_or(Error::Closed)?
+            .tcp()
+            .try_clone()?)
     }
     pub fn execute(&mut self, q: &[u8]) -> Result<Value, Error> {
         let deadline = Instant::now()
@@ -108,7 +158,7 @@ impl Session {
     }
 }
 struct Timed<'a> {
-    socket: &'a mut TcpStream,
+    socket: &'a mut Stream,
     deadline: Instant,
 }
 impl Timed<'_> {
@@ -120,19 +170,72 @@ impl Timed<'_> {
     }
     fn send(&mut self, mut bytes: &[u8]) -> io::Result<()> {
         while !bytes.is_empty() {
-            self.socket.set_write_timeout(Some(self.remaining()?))?;
+            self.socket
+                .tcp()
+                .set_write_timeout(Some(self.remaining()?))?;
             let n = self.socket.write(bytes)?;
             if n == 0 {
                 return Err(io::ErrorKind::WriteZero.into());
             }
             bytes = &bytes[n..]
         }
-        Ok(())
+        self.socket.flush()
     }
 }
 impl Read for Timed<'_> {
     fn read(&mut self, dst: &mut [u8]) -> io::Result<usize> {
-        self.socket.set_read_timeout(Some(self.remaining()?))?;
+        self.socket
+            .tcp()
+            .set_read_timeout(Some(self.remaining()?))?;
         self.socket.read(dst)
+    }
+}
+
+fn dial(addr: SocketAddr, timeout: Duration) -> Result<TcpStream, Error> {
+    if addr.port() == 0 || timeout.is_zero() {
+        return Err(Error::Configuration);
+    }
+    let socket = TcpStream::connect_timeout(&addr, timeout)?;
+    socket.set_read_timeout(Some(timeout))?;
+    socket.set_write_timeout(Some(timeout))?;
+    Ok(socket)
+}
+enum Stream {
+    Local(TcpStream),
+    #[cfg(feature = "tls")]
+    Secure(Box<rustls::StreamOwned<rustls::ClientConnection, TcpStream>>),
+}
+impl Stream {
+    fn tcp(&self) -> &TcpStream {
+        match self {
+            Self::Local(s) => s,
+            #[cfg(feature = "tls")]
+            Self::Secure(s) => &s.sock,
+        }
+    }
+}
+impl Read for Stream {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        match self {
+            Self::Local(s) => s.read(out),
+            #[cfg(feature = "tls")]
+            Self::Secure(s) => s.read(out),
+        }
+    }
+}
+impl Write for Stream {
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        match self {
+            Self::Local(s) => s.write(data),
+            #[cfg(feature = "tls")]
+            Self::Secure(s) => s.write(data),
+        }
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        match self {
+            Self::Local(s) => s.flush(),
+            #[cfg(feature = "tls")]
+            Self::Secure(s) => s.flush(),
+        }
     }
 }

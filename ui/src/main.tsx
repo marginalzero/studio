@@ -1,11 +1,12 @@
-import {useState} from "react"
+import {useEffect,useRef,useState} from "react"
 import {createRoot} from "react-dom/client"
 import {call,Profile,Target,Tab} from "./api"
 import "./style.css"
 
-const local:Profile={name:"Local",host:"127.0.0.1",port:5000,environment:"Development"}
+const local:Profile={name:"Local",host:"127.0.0.1",port:5000,tls:false,environment:"Development"}
 const endpoint=(p:Profile)=>p.host+":"+p.port
 
+type Saved={id:string;profile:Profile;remember:boolean}
 function App(){
  const [profile,set]=useState(local)
  const [tabs,update]=useState<Tab[]>([])
@@ -13,18 +14,47 @@ function App(){
  const [busy,lock]=useState(false)
  const [status,tell]=useState("")
  const current=tabs.find(t=>t.id===id)
+ const [records,list]=useState<Saved[]>([])
+ const [key,choose]=useState("")
+ const [remember,keep]=useState(false)
+ const credential=useRef<HTMLInputElement>(null)
+ const selected=records.find(r=>r.id===key)
+ function load(record?:Saved){
+   choose(record?.id??"")
+   set(record?.profile??local)
+   keep(record?.remember??false)
+   if(credential.current)credential.current.value=""
+   tell("")
+ }
+ async function refresh(){list(await call<Saved[]>("profiles"))}
+ useEffect(()=>{refresh().catch(e=>tell(String(e)))},[])
+ async function save(){
+   lock(true)
+   try{
+     const updated=await call<Saved>("save_profile",{profile,id:key||null,secret:remember?credential.current?.value:null})
+     await refresh()
+     load(updated)
+     tell("Profile saved")
+   }catch(e){tell(String(e))}finally{lock(false)}
+ }
+ async function remove(){
+   try{await call("delete_profile",{id:key});load();await refresh()}catch(e){tell(String(e))}
+ }
  async function open(test:boolean){
    if(busy)return
    lock(true)
+   const secret=credential.current?.value
+   const auth={profile,saved:!secret&&selected?.remember&&remember?key:null,secret:secret||null}
    tell(test?"Testing connection…":"Connecting…")
    try{
      if(test){
-       const level=await call<number>("test_connection",{profile})
+       const level=await call<number>("test_connection",auth)
        tell("Test succeeded · IPC "+level+" · Closed")
      }else{
-       const t=await call<Target>("connect",{profile})
+       const t=await call<Target>("connect",auth)
        update(ts=>[...ts,{...t,profile,connected:true}])
        select(t.id)
+       if(credential.current)credential.current.value=""
        tell("")
      }
    }catch(e){tell(String(e))}finally{lock(false)}
@@ -41,7 +71,8 @@ function App(){
  {tabs.map(t=><button key={t.id} className="connection" aria-pressed={t.id===id} onClick={()=>select(t.id)}>
  <b>{t.profile.name} · {t.profile.environment}</b><small>{endpoint(t.profile)} · {t.connected?"Connected":"Disconnected"}</small></button>)}
  <form onSubmit={e=>{e.preventDefault();void open(false)}}>
- <h3>New connection</h3>
+ <label>Saved profiles<select aria-label="Saved profiles" value={key} onChange={e=>load(records.find(x=>x.id===e.target.value))}>
+ <option value="">New connection</option>{records.map(x=><option key={x.id} value={x.id}>{x.profile.name} · {endpoint(x.profile)}</option>)}</select></label>
  <fieldset disabled={busy}>
  <label>Name<input required value={profile.name} onChange={e=>set({...profile,name:e.target.value})}/></label>
  <div className="address">
@@ -49,6 +80,12 @@ function App(){
  <label>Port<input type="number" min={1} max={65535} required value={profile.port||""} onChange={e=>set({...profile,port:+e.target.value})}/></label></div>
  <label>Environment<select value={profile.environment} onChange={e=>set({...profile,environment:e.target.value})}>
  {["Development","Staging","Production"].map(s=><option key={s}>{s}</option>)}</select></label>
+ <label><input type="checkbox" checked={profile.tls} onChange={e=>set({...profile,tls:e.target.checked})}/> Verified TLS</label>
+ <label>Credential<input type="password" autoComplete="off" ref={credential} placeholder={selected?.remember&&remember?"Saved in OS store":"user:password (optional)"}/></label>
+ <label><input type="checkbox" checked={remember} onChange={e=>keep(e.target.checked)}/> Remember in OS store on save</label>
+ <div className="actions"><button type="button" onClick={save}>Save profile</button>
+ {selected&&<><button type="button" onClick={()=>{load();set({...profile,name:profile.name+" copy"})}}>Duplicate</button>
+ <button type="button" onClick={remove}>Delete</button></>}</div>
  <div className="actions"><button type="button" onClick={()=>open(true)}>Test connection</button><button className="primary">Connect</button></div>
  </fieldset><output>{status}</output>
  </form></aside>
